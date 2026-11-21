@@ -185,6 +185,9 @@ void PerformanceReporter::SendPostRequest(string endpoint, string jsonPayload)
       if(m_verbose) Print("[ERROR] Invalid JSON payload for ", endpoint);
       return;
    }
+   // StringToCharArray includes a trailing NUL by default. HTTP JSON endpoints
+   // such as /monitor/events reject that byte, so send only the UTF-8 payload.
+   ArrayResize(postData, dataSize);
 
    ResetLastError();
    int res = WebRequest("POST", url, headers, 5000, postData, resultData, resultHeaders);
