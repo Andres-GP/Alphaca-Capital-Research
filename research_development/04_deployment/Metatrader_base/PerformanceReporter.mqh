@@ -241,9 +241,14 @@ string PerformanceReporter::ReportSignalIntent(string signalKey, string symbol, 
 {
    datetime now = TimeCurrent();
    string signalId = StringFormat("%s_%d_%s", m_strategyId, (int)now, signalKey);
+   double bid = SymbolInfoDouble(symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(symbol, SYMBOL_ASK);
+   double point = SymbolInfoDouble(symbol, SYMBOL_POINT);
+   double spreadPoints = point > 0 ? (ask - bid) / point : 0;
    string payload = StringFormat(
-      "{\"event_type\":\"signal_intent\",\"payload\":{\"strategy_id\":\"%s\",\"signal_id\":\"%s\",\"symbol\":\"%s\",\"direction\":\"%s\",\"reference_price\":%.8f,\"volume\":%.4f,\"timestamp\":\"%s\",\"timestamps_in_utc\":true,\"broker_utc_offset_minutes\":%d}}",
-      m_strategyId, signalId, symbol, direction, referencePrice, volume, FormatISODate(now), (int)((TimeCurrent() - TimeGMT()) / 60)
+      "{\"event_type\":\"signal_intent\",\"payload\":{\"strategy_id\":\"%s\",\"signal_id\":\"%s\",\"symbol\":\"%s\",\"direction\":\"%s\",\"reference_price\":%.8f,\"volume\":%.4f,\"bid_price\":%.8f,\"ask_price\":%.8f,\"spread_points\":%.2f,\"timestamp\":\"%s\",\"timestamps_in_utc\":true,\"broker_utc_offset_minutes\":%d}}",
+      m_strategyId, signalId, symbol, direction, referencePrice, volume,
+      bid, ask, spreadPoints, FormatISODate(now), (int)((TimeCurrent() - TimeGMT()) / 60)
    );
    SendPostRequest("/monitor/events", payload);
    return signalId;
