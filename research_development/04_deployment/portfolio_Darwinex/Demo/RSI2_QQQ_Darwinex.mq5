@@ -42,10 +42,10 @@ input bool     InpShowDashboard    = true;       // Show dashboard on chart?
 
 input group "====== PERFORMANCE REPORTER ======"
 input bool     InpEnableReporter   = true;       // Enable backend reporter?
-input string   InpBackendUrl       = "";         // Backend URL (empty = module default)
+input string   InpBackendUrl       = "https://performance-monitor-backend-prod.onrender.com";         // Backend URL
 input string   InpAuthToken        = "";         // Required backend API key
 input bool     InpVerboseReporter  = false;      // Reporter debug logs
-input int      InpHeartbeatSecs    = 3600;       // Heartbeat interval (seconds)
+input int      InpHeartbeatSecs    = 60;       // Heartbeat interval (seconds)
 input int      InpMaxBarsNoTrade   = 50;         // Inactivity alert threshold
 
 //+------------------------------------------------------------------+

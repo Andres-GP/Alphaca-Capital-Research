@@ -13,10 +13,10 @@
 //| Inputs                                                            |
 //+------------------------------------------------------------------+
 input group "====== BACKEND REPORTER ======"
-input string   InpBackendUrl        = "";      // Backend URL (empty = module default)
+input string   InpBackendUrl        = "https://performance-monitor-backend-prod.onrender.com";         // Backend URL
 input string   InpAuthToken         = "";      // Bearer token (empty = module default)
 input bool     InpVerboseReporter   = true;    // Reporter debug logs
-input int      InpHeartbeatSecs     = 30;      // Heartbeat / trade cycle interval (seconds)
+input int      InpHeartbeatSecs     = 60;       // Heartbeat / trade cycle interval (seconds)
 input int      InpMaxBarsNoTrade    = 50;      // Inactivity alert threshold (bars)
 
 input group "====== TEST STRATEGY ======"
