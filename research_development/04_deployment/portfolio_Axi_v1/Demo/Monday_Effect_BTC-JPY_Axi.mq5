@@ -218,6 +218,7 @@ int OnInit()
          return(INIT_FAILED);
       }
 
+      g_reporter.SetMagicNumber(InpMagicNumber);
       g_reporter.SetVerbose(InpVerboseReporter);
       g_reporter.SetMaxBarsWithoutTrade(InpMaxBarsNoTrade);
 

@@ -28,6 +28,7 @@ private:
    int               m_sizing;
    string            m_dataType;
    bool              m_verbose;
+   long              m_magicNumber;
 
    //--- Reporter state
    bool              m_startReported;
@@ -64,6 +65,7 @@ public:
    void              ReportHealthAlert(string problemType, string details, string severity = "high");
    void              ReportCapital(double capital, string currency = "USD");
    void              SendHeartbeat();
+   void              ReportPositionSnapshot();
    void              OnBarUpdate(int barsTotal);
    void              OnOrderRejected(string orderName, int errorCode, string comment);
 
@@ -88,6 +90,7 @@ public:
    void              SetMaxBarsWithoutTrade(int bars) { m_maxBarsWithoutTrade = bars; }
    void              EnableInactivityAlert(bool enable) { m_enableInactivityAlert = enable; }
    void              SetVerbose(bool verbose) { m_verbose = verbose; }
+   void              SetMagicNumber(long magic) { m_magicNumber = magic; }
 };
 
 //+------------------------------------------------------------------+
@@ -99,12 +102,13 @@ PerformanceReporter::PerformanceReporter(string backendUrl, string authToken, st
      m_timeframe(timeframe),
      m_sizing(sizing),
      m_dataType(dataType),
+     m_verbose(false),
+     m_magicNumber(0),
      m_startReported(false),
      m_barsWithoutTrade(0),
      m_inactivityAlertSent(false),
      m_maxBarsWithoutTrade(50),
      m_enableInactivityAlert(true),
-     m_verbose(false),
      m_totalTrades(0),
      m_wins(0),
      m_losses(0),
@@ -139,6 +143,8 @@ PerformanceReporter::~PerformanceReporter()
 //+------------------------------------------------------------------+
 string PerformanceReporter::FormatISODate(datetime dt)
 {
+   // All report timestamps are UTC; MT5 callbacks supply broker-server time.
+   dt -= (int)(TimeCurrent() - TimeGMT());
    MqlDateTime dtStruct;
    TimeToStruct(dt, dtStruct);
    return StringFormat("%04d-%02d-%02dT%02d:%02d:%02dZ",
@@ -217,11 +223,13 @@ void PerformanceReporter::ReportStrategyStarted()
       "\"platform\":\"%s\","
       "\"sizing\":%d,"
       "\"start_date\":\"%s\","
+      "\"timestamps_in_utc\":true,"
+      "\"broker_utc_offset_minutes\":%d,"
       "\"state\":\"Running\""
       "}",
       m_strategyId, m_strategyName, m_instrument,
       m_timeframe, m_dataType, m_platform,
-      m_sizing, FormatISODate(TimeCurrent())
+      m_sizing, FormatISODate(TimeCurrent()), (int)((TimeCurrent() - TimeGMT()) / 60)
    );
    SendPostRequest("/strategies/start", payload);
 }
@@ -234,8 +242,8 @@ string PerformanceReporter::ReportSignalIntent(string signalKey, string symbol, 
    datetime now = TimeCurrent();
    string signalId = StringFormat("%s_%d_%s", m_strategyId, (int)now, signalKey);
    string payload = StringFormat(
-      "{\"event_type\":\"signal_intent\",\"payload\":{\"strategy_id\":\"%s\",\"signal_id\":\"%s\",\"symbol\":\"%s\",\"direction\":\"%s\",\"reference_price\":%.8f,\"volume\":%.4f,\"timestamp\":\"%s\"}}",
-      m_strategyId, signalId, symbol, direction, referencePrice, volume, FormatISODate(now)
+      "{\"event_type\":\"signal_intent\",\"payload\":{\"strategy_id\":\"%s\",\"signal_id\":\"%s\",\"symbol\":\"%s\",\"direction\":\"%s\",\"reference_price\":%.8f,\"volume\":%.4f,\"timestamp\":\"%s\",\"timestamps_in_utc\":true,\"broker_utc_offset_minutes\":%d}}",
+      m_strategyId, signalId, symbol, direction, referencePrice, volume, FormatISODate(now), (int)((TimeCurrent() - TimeGMT()) / 60)
    );
    SendPostRequest("/monitor/events", payload);
    return signalId;
@@ -252,8 +260,8 @@ void PerformanceReporter::ReportExecutionUpdate(string signalId, string status, 
    StringReplace(reason, "\n", " ");
    string fillPriceJson = (fillPrice > 0) ? DoubleToString(fillPrice, 8) : "null";
    string payload = StringFormat(
-      "{\"event_type\":\"execution_update\",\"payload\":{\"strategy_id\":\"%s\",\"signal_id\":\"%s\",\"status\":\"%s\",\"filled_volume\":%.4f,\"fill_price\":%s,\"reason\":\"%s\",\"timestamp\":\"%s\"}}",
-      m_strategyId, signalId, status, filledVolume, fillPriceJson, reason, FormatISODate(TimeCurrent())
+      "{\"event_type\":\"execution_update\",\"payload\":{\"strategy_id\":\"%s\",\"signal_id\":\"%s\",\"status\":\"%s\",\"filled_volume\":%.4f,\"fill_price\":%s,\"reason\":\"%s\",\"timestamp\":\"%s\",\"timestamps_in_utc\":true,\"broker_utc_offset_minutes\":%d}}",
+      m_strategyId, signalId, status, filledVolume, fillPriceJson, reason, FormatISODate(TimeCurrent()), (int)((TimeCurrent() - TimeGMT()) / 60)
    );
    SendPostRequest("/monitor/events", payload);
 }
@@ -295,12 +303,15 @@ void PerformanceReporter::ReportTradeClosed(
       "\"cost\":%.2f,"
       "\"commission\":%.2f,"
       "\"swap\":%.2f,"
+      "\"timestamps_in_utc\":true,"
+      "\"broker_utc_offset_minutes\":%d,"
       "\"currency\":\"%s\""
       "}",
       m_strategyId, symbol,
       entryTimeStr, exitTimeStr,
       quantity, entryPrice, exitPrice,
       profit, direction, commission, commission, swap,
+      (int)((TimeCurrent() - TimeGMT()) / 60),
       AccountInfoString(ACCOUNT_CURRENCY)
    );
    SendPostRequest("/trades", payload);
@@ -315,11 +326,13 @@ void PerformanceReporter::ReportHealthAlert(string problemType, string details, 
       "{"
       "\"strategy_id\":\"%s\","
       "\"timestamp\":\"%s\","
+      "\"timestamps_in_utc\":true,"
+      "\"broker_utc_offset_minutes\":%d,"
       "\"problem_type\":\"%s\","
       "\"details\":\"%s\","
       "\"severity\":\"%s\""
       "}",
-      m_strategyId, FormatISODate(TimeCurrent()),
+      m_strategyId, FormatISODate(TimeCurrent()), (int)((TimeCurrent() - TimeGMT()) / 60),
       problemType, details, severity
    );
    SendPostRequest("/alerts", payload);
@@ -354,11 +367,58 @@ void PerformanceReporter::SendHeartbeat()
    SendPostRequest("/heartbeat", payload);
 
    string equityEvent = StringFormat(
-      "{\"event_type\":\"equity\",\"payload\":{\"strategy_id\":\"%s\",\"equity\":%.2f,\"currency\":\"%s\",\"ts\":\"%s\"}}",
+      "{\"event_type\":\"equity\",\"payload\":{\"strategy_id\":\"%s\",\"equity\":%.2f,\"currency\":\"%s\",\"ts\":\"%s\",\"timestamps_in_utc\":true,\"broker_utc_offset_minutes\":%d}}",
       m_strategyId, AccountInfoDouble(ACCOUNT_EQUITY),
-      AccountInfoString(ACCOUNT_CURRENCY), FormatISODate(TimeCurrent())
+      AccountInfoString(ACCOUNT_CURRENCY), FormatISODate(TimeCurrent()),
+      (int)((TimeCurrent() - TimeGMT()) / 60)
    );
    SendPostRequest("/monitor/events", equityEvent);
+   ReportPositionSnapshot();
+}
+
+//+------------------------------------------------------------------+
+//| Publish this EA's current positions and account margin snapshot   |
+//+------------------------------------------------------------------+
+void PerformanceReporter::ReportPositionSnapshot()
+{
+   if(m_magicNumber <= 0) return;
+
+   string positions = "[";
+   int matched = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || PositionGetInteger(POSITION_MAGIC) != m_magicNumber) continue;
+      string symbol = PositionGetString(POSITION_SYMBOL);
+      double volume = PositionGetDouble(POSITION_VOLUME);
+      double entry = PositionGetDouble(POSITION_PRICE_OPEN);
+      double current = PositionGetDouble(POSITION_PRICE_CURRENT);
+      double stopLoss = PositionGetDouble(POSITION_SL);
+      ENUM_POSITION_TYPE positionType = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      ENUM_ORDER_TYPE orderType = positionType == POSITION_TYPE_BUY ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+      string direction = positionType == POSITION_TYPE_BUY ? "long" : "short";
+      double riskAtStop = 0.0;
+      bool hasStopRisk = stopLoss > 0 && OrderCalcProfit(orderType, symbol, volume, entry, stopLoss, riskAtStop);
+      if(matched > 0) positions += ",";
+      positions += StringFormat(
+         "{\"ticket\":\"%I64u\",\"symbol\":\"%s\",\"direction\":\"%s\",\"volume\":%.4f,\"entry_price\":%.8f,\"current_price\":%.8f,\"profit\":%.2f,\"swap\":%.2f,\"stop_loss\":%s,\"risk_at_stop\":%s}",
+         ticket, symbol, direction, volume, entry, current,
+         PositionGetDouble(POSITION_PROFIT), PositionGetDouble(POSITION_SWAP),
+         stopLoss > 0 ? DoubleToString(stopLoss, 8) : "null",
+         hasStopRisk ? DoubleToString(MathAbs(riskAtStop), 2) : "null"
+      );
+      matched++;
+   }
+   positions += "]";
+
+   string payload = StringFormat(
+      "{\"event_type\":\"position_snapshot\",\"payload\":{\"strategy_id\":\"%s\",\"magic\":%I64d,\"positions\":%s,\"equity\":%.2f,\"margin_used\":%.2f,\"free_margin\":%.2f,\"currency\":\"%s\",\"timestamp\":\"%s\",\"timestamps_in_utc\":true,\"broker_utc_offset_minutes\":%d}}",
+      m_strategyId, m_magicNumber, positions,
+      AccountInfoDouble(ACCOUNT_EQUITY), AccountInfoDouble(ACCOUNT_MARGIN),
+      AccountInfoDouble(ACCOUNT_MARGIN_FREE), AccountInfoString(ACCOUNT_CURRENCY),
+      FormatISODate(TimeCurrent()), (int)((TimeCurrent() - TimeGMT()) / 60)
+   );
+   SendPostRequest("/monitor/events", payload);
 }
 
 //+------------------------------------------------------------------+
