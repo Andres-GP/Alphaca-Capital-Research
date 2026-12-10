@@ -899,11 +899,11 @@ void DiagLog(string kind)
    for(int i = 0; i < n; i++)
    {
       if(tk[i].bid <= 0) continue;
-      if(tk[i].time_msc < b0ms) { preBid = tk[i].bid; preT = tk[i].time; }          // last tick BEFORE the bar opens
+      if(tk[i].time_msc < (long)b0ms) { preBid = tk[i].bid; preT = tk[i].time; }          // last tick BEFORE the bar opens
       else
       {
          if(firstT == 0) { firstBid = tk[i].bid; firstT = tk[i].time; }             // first tick OF the bar
-         if(tk[i].time_msc < b0ms + 60000) n60++;
+         if(tk[i].time_msc < (long)b0ms + 60000) n60++;
       }
    }
    string row = kind + ";" + TsStr(b0) + ";" + TsStr(TimeCurrent()) + ";"
@@ -1204,9 +1204,10 @@ bool IsNewBar()
 //+------------------------------------------------------------------+
 void UpdateDashboard()
 {
-   string state = (g_dailyKillActive || g_totalKillActive) ? "KILL SWITCH ACTIVE" : "STRATEGY ACTIVE";
-   color stateColor = (g_dailyKillActive || g_totalKillActive) ? clrOrangeRed : clrLime;
-   string reporterState = !InpEnableReporter ? "Reporter: OFF" : StringLen(InpAuthToken) == 0 ? "Reporter: ON | API key missing" : "Reporter: ON | credentials configured";
+   bool algoOk = TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT);
+   string state = (g_dailyKillActive || g_totalKillActive) ? "KILL SWITCH ACTIVE" : (!algoOk ? "ALGO TRADING DISABLED - NO ORDERS" : "STRATEGY ACTIVE");
+   color stateColor = (g_dailyKillActive || g_totalKillActive || !algoOk) ? clrOrangeRed : clrLime;
+   string reporterState = !InpEnableReporter ? "Reporter: OFF" : StringLen(InpAuthToken) == 0 ? "Reporter: ON | API key missing" : (g_reporter != NULL ? "Reporter: ON | " + g_reporter.ConnectionLabel() : "Reporter: ON | credentials configured");
    datetime nextSlot = NextEntrySlot();
    string nextEntry = nextSlot > 0
       ? StringFormat("Next entry: %s server | in %.1fh", TsStr(nextSlot), MathMax(0.0, (double)(nextSlot - TimeCurrent()) / 3600.0))

@@ -1146,9 +1146,10 @@ bool HasOpenPosition()
 //+------------------------------------------------------------------+
 void UpdateDashboard()
 {
-   string state = (g_dailyKillActive || g_totalKillActive) ? "KILL SWITCH ACTIVE" : "STRATEGY ACTIVE";
-   color stateColor = (g_dailyKillActive || g_totalKillActive) ? clrOrangeRed : clrLime;
-   string reporterState = !InpEnableReporter ? "Reporter: OFF" : StringLen(InpAuthToken) == 0 ? "Reporter: ON | API key missing" : "Reporter: ON | credentials configured";
+   bool algoOk = TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT);
+   string state = (g_dailyKillActive || g_totalKillActive) ? "KILL SWITCH ACTIVE" : (!algoOk ? "ALGO TRADING DISABLED - NO ORDERS" : "STRATEGY ACTIVE");
+   color stateColor = (g_dailyKillActive || g_totalKillActive || !algoOk) ? clrOrangeRed : clrLime;
+   string reporterState = !InpEnableReporter ? "Reporter: OFF" : StringLen(InpAuthToken) == 0 ? "Reporter: ON | API key missing" : (g_reporter != NULL ? "Reporter: ON | " + g_reporter.ConnectionLabel() : "Reporter: ON | credentials configured");
    datetime nowUtc = ServerToUTC(TimeCurrent());
    MqlDateTime utc;
    TimeToStruct(nowUtc, utc);
